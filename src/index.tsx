@@ -54,6 +54,43 @@ export interface InteractiveVideoHandle {
 const generateUniqueId = () =>
   `ivlabs-player-${Math.random().toString(36).slice(2, 9)}`;
 
+const ANALYTICS_EVENTS: AnalyticsEvent[] = [
+  'PLAYER_LOADED',
+  'VIDEO_STARTED',
+  'VIDEO_PAUSED',
+  'CUE_LOADED',
+  'CUE_TRIGGERED',
+  'INTERACTION_SHOWN',
+  'INTERACTION_COMPLETED',
+  'VIDEO_ENDED',
+  'PLAYER_DESTROYED',
+  'ERROR',
+  'onCueEnter',
+  'onPromptShown',
+  'onInteractionSelected',
+  'onBranchJump',
+  'onSessionEnd',
+];
+
+function registerPlayerEventHandlers(
+  player: IVLabsPlayer,
+  analyticsCallback: (
+    event: AnalyticsEvent,
+    payload?: AnalyticsPayload
+  ) => void,
+  liveSyncEventCallback: (event: LiveSyncEvent) => void,
+  liveSyncStatusCallback: (event: LiveSyncStatusEvent) => void
+) {
+  ANALYTICS_EVENTS.forEach((event) => {
+    player.on(event, (payload?: AnalyticsPayload) =>
+      analyticsCallback(event, payload)
+    );
+  });
+
+  player.onLiveSyncEvent(liveSyncEventCallback);
+  player.onLiveSyncStatus(liveSyncStatusCallback);
+}
+
 /**
  * `InteractiveVideo` is a React component that wraps the `@interactive-video-labs/core` IVLabsPlayer.
  * It provides a convenient way to embed and manage interactive video experiences within a React application.
@@ -143,34 +180,11 @@ export const InteractiveVideo = forwardRef<
         const player = new IVLabsPlayer(uniqueIdRef.current, playerConfig);
         playerRef.current = player;
 
-        const events: AnalyticsEvent[] = [
-          'PLAYER_LOADED',
-          'VIDEO_STARTED',
-          'VIDEO_PAUSED',
-          'CUE_LOADED',
-          'CUE_TRIGGERED',
-          'INTERACTION_SHOWN',
-          'INTERACTION_COMPLETED',
-          'VIDEO_ENDED',
-          'PLAYER_DESTROYED',
-          'ERROR',
-          'onCueEnter',
-          'onPromptShown',
-          'onInteractionSelected',
-          'onBranchJump',
-          'onSessionEnd',
-        ];
-        events.forEach((event) => {
-          player.on(event, (payload?: AnalyticsPayload) =>
-            analyticsCallbackRef.current?.(event, payload)
-          );
-        });
-
-        player.onLiveSyncEvent((event) =>
-          liveSyncEventCallbackRef.current?.(event)
-        );
-        player.onLiveSyncStatus((event) =>
-          liveSyncStatusCallbackRef.current?.(event)
+        registerPlayerEventHandlers(
+          player,
+          (event, payload) => analyticsCallbackRef.current?.(event, payload),
+          (event) => liveSyncEventCallbackRef.current?.(event),
+          (event) => liveSyncStatusCallbackRef.current?.(event)
         );
       } catch (error) {
         console.error('Error initializing IVLabsPlayer:', error);
