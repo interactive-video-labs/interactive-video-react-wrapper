@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { InteractiveVideo } from '../src/index';
 import { IVLabsPlayer } from '@interactive-video-labs/core';
+import type { PlayerConfig } from '@interactive-video-labs/core';
 
 // Mock the @interactive-video-labs/core module
 const mockLoadCues = vi.fn();
@@ -13,7 +14,18 @@ const mockOnLiveSyncStatus = vi.fn();
 const mockDestroy = vi.fn();
 
 vi.mock('@interactive-video-labs/core', () => ({
-  IVLabsPlayer: vi.fn(function () {
+  IVLabsPlayer: vi.fn(function (target: string, config: PlayerConfig) {
+    const playerContainer = document.createElement('div');
+    playerContainer.className = 'ivl-player-container';
+    const watermark = config.protection?.watermark;
+    if (watermark?.enabled) {
+      const watermarkElement = document.createElement('div');
+      watermarkElement.className = 'ivl-player-watermark';
+      watermarkElement.textContent = watermark.text;
+      playerContainer.appendChild(watermarkElement);
+    }
+    document.getElementById(target)?.appendChild(playerContainer);
+
     return {
       loadCues: mockLoadCues,
       loadTranslations: mockLoadTranslations,
@@ -100,5 +112,63 @@ describe('InteractiveVideo', () => {
     vi.runAllTimers();
     unmount();
     expect(mockDestroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the latest stream-token callback without recreating the player', async () => {
+    const initialCallback = vi.fn().mockResolvedValue('initial-url');
+    const updatedCallback = vi.fn().mockResolvedValue('refreshed-url');
+    const protection = {
+      expiresAt: Date.now() + 60_000,
+      onStreamTokenExpiring: initialCallback,
+    };
+    const { rerender } = render(
+      <InteractiveVideo videoUrl="test.mp4" protection={protection} />
+    );
+
+    const playerConfig = vi.mocked(IVLabsPlayer).mock.calls[0][1];
+    rerender(
+      <InteractiveVideo
+        videoUrl="test.mp4"
+        protection={{
+          ...protection,
+          onStreamTokenExpiring: updatedCallback,
+        }}
+      />
+    );
+
+    await expect(
+      playerConfig.protection?.onStreamTokenExpiring?.({
+        videoUrl: 'test.mp4',
+        expiresAt: Date.now() + 60_000,
+      })
+    ).resolves.toBe('refreshed-url');
+    expect(initialCallback).not.toHaveBeenCalled();
+    expect(updatedCallback).toHaveBeenCalledOnce();
+    expect(vi.mocked(IVLabsPlayer)).toHaveBeenCalledOnce();
+  });
+
+  it('updates watermark content without recreating the player', () => {
+    const { rerender } = render(
+      <InteractiveVideo
+        videoUrl="test.mp4"
+        protection={{
+          watermark: { enabled: true, text: 'user-1', opacity: 0.15 },
+        }}
+      />
+    );
+
+    rerender(
+      <InteractiveVideo
+        videoUrl="test.mp4"
+        protection={{
+          watermark: { enabled: true, text: 'user-2', opacity: 0.4 },
+        }}
+      />
+    );
+
+    const watermark = document.querySelector('.ivl-player-watermark');
+    expect(watermark).toHaveTextContent('user-2');
+    expect(watermark).toHaveStyle({ opacity: '0.4' });
+    expect(vi.mocked(IVLabsPlayer)).toHaveBeenCalledOnce();
   });
 });

@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- Added typed protection and signed-stream token refresh configuration.
+- Added React-safe callback and watermark updates without player recreation.
+
+### Changed
+
+- Raised the minimum `@interactive-video-labs/core` peer version to `^0.3.4`.
+
 ## [0.3.0] - 2026-11-25
 
 ### Changed
