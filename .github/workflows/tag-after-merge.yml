@@ -2,11 +2,13 @@ name: Tag and Release After Merge
 
 permissions:
   contents: write
+  actions: write
 
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   create-tag-and-release:
@@ -30,6 +32,11 @@ jobs:
 
       - name: Check release type (skip patch)
         run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "release_type=manual" >> $GITHUB_ENV
+            exit 0
+          fi
+
           NEW=${{ env.version }}
           OLD=${{ env.last_tag }}
 
@@ -67,7 +74,7 @@ jobs:
         run: |
           # Match lines starting with "## vX.Y.Z " until the next "## "
           awk "/^## v${{ env.version }}[[:space:]]/{flag=1; next} /^## /{flag=0} flag" CHANGELOG.md > RELEASE_NOTES.md
-        
+
           echo "notes<<EOF" >> $GITHUB_ENV
           if [ "${{ env.release_type }}" = "major" ]; then
             echo "## 🚀 Major Release" >> $GITHUB_ENV
@@ -83,7 +90,14 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ env.version }}
-          name: "Release v${{ env.version }}"
+          name: 'Release v${{ env.version }}'
           body: ${{ env.notes }}
+          make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Start npm publish workflow
+        if: env.release_type != 'patch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run release.yml --ref main
