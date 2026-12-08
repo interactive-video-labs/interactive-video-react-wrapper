@@ -8,9 +8,19 @@ import type {
   LiveSyncStatusEvent,
   LiveSyncClientMessage,
   PlayerConfig,
+  PlayerProtectionConfig,
   PlayerState,
   Translations,
 } from '@interactive-video-labs/core';
+
+export type {
+  PlayerProtectionConfig,
+  StreamTokenRefreshResult,
+} from '@interactive-video-labs/core';
+
+export type PlayerProtectionWatermarkConfig = NonNullable<
+  PlayerProtectionConfig['watermark']
+>;
 
 export interface InteractiveVideoProps extends Omit<
   PlayerConfig,
@@ -81,6 +91,7 @@ export const InteractiveVideo = forwardRef<
       onLiveSyncStatus,
       cues,
       translations,
+      protection,
       ...restOptions
     },
     ref
@@ -91,10 +102,24 @@ export const InteractiveVideo = forwardRef<
     const analyticsCallbackRef = useRef(onAnalyticsEvent);
     const liveSyncEventCallbackRef = useRef(onLiveSyncEvent);
     const liveSyncStatusCallbackRef = useRef(onLiveSyncStatus);
+    const protectionRef = useRef(protection);
 
     analyticsCallbackRef.current = onAnalyticsEvent;
     liveSyncEventCallbackRef.current = onLiveSyncEvent;
     liveSyncStatusCallbackRef.current = onLiveSyncStatus;
+    protectionRef.current = protection;
+
+    const streamTokenRefreshCallbackRef = useRef<
+      NonNullable<PlayerProtectionConfig['onStreamTokenExpiring']>
+    >((context) => {
+      const callback = protectionRef.current?.onStreamTokenExpiring;
+      if (!callback) {
+        return Promise.reject(
+          new Error('Stream token refresh callback is not configured.')
+        );
+      }
+      return callback(context);
+    });
 
     useEffect(() => {
       if (!containerRef.current) return;
@@ -103,6 +128,14 @@ export const InteractiveVideo = forwardRef<
         videoUrl,
         cues,
         translations,
+        protection: protection
+          ? {
+              ...protection,
+              onStreamTokenExpiring: protection.onStreamTokenExpiring
+                ? streamTokenRefreshCallbackRef.current
+                : undefined,
+            }
+          : undefined,
         ...restOptions,
       };
 
@@ -164,6 +197,45 @@ export const InteractiveVideo = forwardRef<
       restOptions.decisionAdapterType,
       restOptions.decisionAdapter,
       restOptions.liveSync,
+    ]);
+
+    useEffect(() => {
+      const playerContainer = containerRef.current?.querySelector(
+        '.ivl-player-container'
+      );
+      if (!playerContainer) return;
+
+      const watermark = protection?.watermark;
+      const existingWatermark = playerContainer.querySelector(
+        '.ivl-player-watermark'
+      );
+
+      if (!watermark?.enabled) {
+        existingWatermark?.remove();
+        return;
+      }
+
+      const opacity = watermark.opacity ?? 0.15;
+      if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
+        throw new RangeError(
+          'protection.watermark.opacity must be between 0 and 1.'
+        );
+      }
+
+      const watermarkElement =
+        existingWatermark ?? document.createElement('div');
+      watermarkElement.className = 'ivl-player-watermark';
+      watermarkElement.textContent = watermark.text;
+      watermarkElement.setAttribute('aria-hidden', 'true');
+      watermarkElement.style.opacity = String(opacity);
+
+      if (!existingWatermark) {
+        playerContainer.appendChild(watermarkElement);
+      }
+    }, [
+      protection?.watermark?.enabled,
+      protection?.watermark?.text,
+      protection?.watermark?.opacity,
     ]);
 
     useEffect(() => {

@@ -28,7 +28,7 @@
 </p>
 
 Welcome to `@interactive-video-labs/react` — a lightweight React wrapper around the `@interactive-video-labs/core` engine for cue-driven interactive video experiences.
-This release tracks `@interactive-video-labs/core` `^0.3.1`.
+This release tracks `@interactive-video-labs/core` `^0.3.4`.
 
 This wrapper makes it easy to embed interactive video players in React apps using familiar props and event handlers, while keeping close to the core API.
 
@@ -44,7 +44,7 @@ This wrapper makes it easy to embed interactive video players in React apps usin
 - **Cue Point Management**: Load and manage cue points for dynamic video interactions.
 - **Analytics Events**: Receive detailed analytics events from the video player to track user engagement.
 - **Localization**: Support for player localization through translations.
-- **Core 0.3.1 Features**: Pass-through support for subtitles, interactions, debugger mode, decision adapters, and live sync.
+- **Core 0.3.4 Features**: Pass-through support for subtitles, interactions, debugger mode, decision adapters, live sync, and configurable media protection.
 - **Imperative Controls**: Optional React ref access to playback, state, cues, translations, decisions, and live sync.
 - **Direct Core API Access**: Provides a React-friendly interface while maintaining close alignment with the core IVLabsPlayer API.
 
@@ -114,6 +114,17 @@ const MyVideoPlayer = () => {
         onLiveSyncStatus={(status) => {
           console.log('Live sync status:', status);
         }}
+        protection={{
+          preventContextMenu: true,
+          disableDownloadAttribute: true,
+          disablePictureInPicture: true,
+          blockSaveShortcut: true,
+          watermark: {
+            enabled: true,
+            text: 'user-123',
+            opacity: 0.15,
+          },
+        }}
       />
     </div>
   );
@@ -134,7 +145,26 @@ The `InteractiveVideo` component accepts the following props:
 - `translations` (Record<string, Translations>, optional): A locale-to-translations map for player localization.
 - `onLiveSyncEvent` (function, optional): Receives normalized live sync events such as room state, cue, decision, poll, and presence updates.
 - `onLiveSyncStatus` (function, optional): Receives live sync connection lifecycle updates.
+- `protection` (PlayerProtectionConfig, optional): Configures context-menu and save-shortcut guards, download and picture-in-picture restrictions, dynamic watermarks, and signed-stream token refresh. The `onStreamTokenExpiring` callback can change between renders without recreating the player.
 - `...restOptions` (PlayerConfig, optional): Any other valid `PlayerConfig` options from `@interactive-video-labs/core` (excluding `videoUrl`, `cues`, and `translations`). This allows for direct pass-through of core player configurations like `autoplay`, `loop`, `subtitlesUrl`, `locale`, `interactions`, `debugger`, `liveSync`, and decision adapters.
+
+`PlayerProtectionConfig`, `PlayerProtectionWatermarkConfig`, and `StreamTokenRefreshResult` are exported as types from this package.
+
+Example signed-stream refresh:
+
+```tsx
+<InteractiveVideo
+  videoUrl="https://cdn.example.com/streams/lesson-1/master.m3u8?token=initial"
+  protection={{
+    expiresAt: Date.now() + 60 * 60 * 1000,
+    onStreamTokenExpiring: async () => {
+      const response = await fetch('/api/ivl/stream-token');
+      const { signedUrl } = await response.json();
+      return signedUrl;
+    },
+  }}
+/>
+```
 
 ## Imperative Ref
 
