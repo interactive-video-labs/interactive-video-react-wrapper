@@ -1,3 +1,35 @@
+## v0.3.1 2026-12-08
+
+### Added
+
+- update peer dependency to @interactive-video-labs/core ^0.3.4 and enhance protection features
+
+### Changed
+
+- Merge pull request #175 from taj54/main
+- Merge pull request #173 from taj54/main
+- remove renovate configuration file
+- Merge pull request #172 from interactive-video-labs/dependabot/npm_and_yarn/vitejs/plugin-react-6.3.1
+- Merge pull request #169 from interactive-video-labs/dependabot/npm_and_yarn/dev-dependencies-303243a6f2
+- Merge pull request #171 from interactive-video-labs/alert-autofix-1
+- bump @vitejs/plugin-react from 6.3.0 to 6.3.1
+- Workflow does not contain permissions
+- bump the dev-dependencies group with 9 updates
+- Update Dependabot configuration for npm and GitHub Actions
+- Merge pull request #168 from interactive-video-labs/dependabot/npm_and_yarn/cross-spawn-7.1.2
+- Merge pull request #167 from interactive-video-labs/dependabot/npm_and_yarn/minimatch-11.0.10
+- bump cross-spawn from 7.0.6 to 7.1.2
+- bump minimatch from 11.0.9 to 11.0.10
+- Merge pull request #166 from taj54/main
+- update logo source and add additional badges to README
+- add security policy and vulnerability reporting guidelines
+- Merge pull request #162 from interactive-video-labs/renovate/pnpm-12.x
+- update pnpm to v12.26.0
+- Merge pull request #159 from interactive-video-labs/renovate/pnpm-12.x
+- update pnpm to v12.25.1
+- Merge pull request #155 from interactive-video-labs/renovate/taj54-universal-version-bump-1.x
+- update taj54/universal-version-bump action to v1.7.0
+
 # Changelog
 
 All notable changes to this project will be documented in this file.
