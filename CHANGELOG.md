@@ -1,3 +1,25 @@
+## v0.4.0 2026-12-29
+
+### Added
+
+- sync protection hooks and re-export 0.4.0 delivery types
+
+### Changed
+
+- Merge pull request #190 from taj54/main
+- Merge pull request #189 from interactive-video-labs/dependabot/npm_and_yarn/vitejs/plugin-react-6.4.0
+- Merge pull request #188 from interactive-video-labs/dependabot/npm_and_yarn/dev-dependencies-8018013ec0
+- bump @vitejs/plugin-react from 6.3.1 to 6.4.0
+- bump the dev-dependencies group with 5 updates
+- Merge pull request #187 from interactive-video-labs/dependabot/npm_and_yarn/jsdom-31.3.0
+- Merge pull request #186 from interactive-video-labs/dependabot/npm_and_yarn/dev-dependencies-4a246c72f2
+- Merge pull request #185 from interactive-video-labs/dependabot/github_actions/taj54/universal-version-bump-1.7.2
+- bump jsdom from 31.2.0 to 31.3.0
+- bump the dev-dependencies group with 7 updates
+- bump taj54/universal-version-bump from 1.7.0 to 1.7.2
+- Merge pull request #183 from interactive-video-labs/dependabot/npm_and_yarn/dev-dependencies-304fb715e1
+- bump @interactive-video-labs/core
+
 ## v0.3.2 2026-12-12
 
 ### Changed
