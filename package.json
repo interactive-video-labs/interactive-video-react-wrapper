@@ -29,6 +29,7 @@
     "clean": "rm -rf dist",
     "prepare": "husky",
     "lint": "lint-staged",
+    "lint:fix": "eslint --fix",
     "commitlint": "commitlint --edit",
     "serve-examples": "pnpm build-examples && http-server examples -c-1",
     "build-examples": "esbuild examples/index.tsx --bundle --outfile=examples/dist/index.js --jsx=automatic"
@@ -43,7 +44,10 @@
     "interactive-learning",
     "react-wrapper"
   ],
-  "author": "Taj",
+  "author": {
+    "name": "Taj",
+    "email": "tajulislamj200@gmail.com"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -55,14 +59,14 @@
   },
   "packageManager": "pnpm@12.29.0",
   "peerDependencies": {
-    "@interactive-video-labs/core": "^0.3.4",
+    "@interactive-video-labs/core": "^0.4.0",
     "react": ">=17.0.0 || >=18.0.0",
     "react-dom": ">=17.0.0 || >=18.0.0"
   },
   "dependencies": {
-    "@typescript/native": "npm:typescript@^7.0.2",
-    "@vitejs/plugin-react": "^6.3.1",
-    "jsdom": "^31.2.0",
+    "@typescript/native": "npm:typescript@^7.1.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^31.3.0",
     "tsup": "^9.0.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.1.2"
@@ -70,21 +74,21 @@
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
-    "@interactive-video-labs/core": "0.3.11",
+    "@interactive-video-labs/core": "^0.4.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@types/react": "^19.3.3",
-    "@typescript-eslint/eslint-plugin": "^8.75.0",
-    "@typescript-eslint/parser": "^8.75.0",
+    "@types/react": "^19.3.4",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
     "esbuild": "^0.28.2",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-react": "^7.37.5",
     "http-server": "^14.1.1",
     "husky": "^9.1.7",
-    "lint-staged": "^17.7.0",
-    "prettier": "^3.10.2",
-    "typescript-eslint": "^8.75.0"
+    "lint-staged": "^17.7.1",
+    "prettier": "^3.10.3",
+    "typescript-eslint": "^8.77.0"
   }
 }
