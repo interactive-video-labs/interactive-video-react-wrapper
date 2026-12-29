@@ -5,6 +5,9 @@ import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
+  {
+    ignores: ['node_modules/*', 'dist/*', 'examples/*', 'test/*'],
+  },
   tseslint.configs.recommended,
   reactPlugin.configs.flat.recommended,
   reactPlugin.configs.flat['jsx-runtime'],

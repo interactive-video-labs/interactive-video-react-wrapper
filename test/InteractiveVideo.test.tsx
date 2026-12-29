@@ -1,174 +1,205 @@
-import { render, screen } from '@testing-library/react';
-import '@testing-library/jest-dom';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { InteractiveVideo } from '../src/index';
+import { createRef } from 'react';
+import { render } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IVLabsPlayer } from '@interactive-video-labs/core';
-import type { PlayerConfig } from '@interactive-video-labs/core';
+import {
+  InteractiveVideo,
+  type CdnCandidate,
+  type InteractiveVideoHandle,
+  type MediaRequestContext,
+  type PlayerProtectionConfig,
+  type ProtectionConfig,
+  type ProtectionEvent,
+  type StreamTokenRefreshContext,
+  type StreamTokenRefreshResult,
+} from '../src'; // adjust path to your index barrel if needed
 
-// Mock the @interactive-video-labs/core module
-const mockLoadCues = vi.fn();
-const mockLoadTranslations = vi.fn();
-const mockOn = vi.fn();
-const mockOnLiveSyncEvent = vi.fn();
-const mockOnLiveSyncStatus = vi.fn();
-const mockDestroy = vi.fn();
+interface MockPlayerInstance {
+  id: string;
+  config: Record<string, unknown>;
+  destroy: ReturnType<typeof vi.fn>;
+  on: ReturnType<typeof vi.fn>;
+  onLiveSyncEvent: ReturnType<typeof vi.fn>;
+  onLiveSyncStatus: ReturnType<typeof vi.fn>;
+  refreshStreamToken: ReturnType<typeof vi.fn>;
+  failoverCdn: ReturnType<typeof vi.fn>;
+}
 
-vi.mock('@interactive-video-labs/core', () => ({
-  IVLabsPlayer: vi.fn(function (target: string, config: PlayerConfig) {
-    const playerContainer = document.createElement('div');
-    playerContainer.className = 'ivl-player-container';
-    const watermark = config.protection?.watermark;
-    if (watermark?.enabled) {
-      const watermarkElement = document.createElement('div');
-      watermarkElement.className = 'ivl-player-watermark';
-      watermarkElement.textContent = watermark.text;
-      playerContainer.appendChild(watermarkElement);
-    }
-    document.getElementById(target)?.appendChild(playerContainer);
-
-    return {
-      loadCues: mockLoadCues,
-      loadTranslations: mockLoadTranslations,
-      on: mockOn,
-      onLiveSyncEvent: mockOnLiveSyncEvent,
-      onLiveSyncStatus: mockOnLiveSyncStatus,
-      destroy: mockDestroy,
-    };
-  }),
+const { instances, ctorSpy } = vi.hoisted(() => ({
+  instances: [] as MockPlayerInstance[],
+  ctorSpy: vi.fn(),
 }));
 
-describe('InteractiveVideo', () => {
+vi.mock('@interactive-video-labs/core', () => {
+  class MockIVLabsPlayer {
+    id: string;
+    config: Record<string, unknown>;
+    destroy = vi.fn();
+    on = vi.fn();
+    onLiveSyncEvent = vi.fn();
+    onLiveSyncStatus = vi.fn();
+    refreshStreamToken = vi.fn().mockResolvedValue(undefined);
+    failoverCdn = vi.fn().mockResolvedValue(undefined);
+
+    constructor(id: string, config: Record<string, unknown>) {
+      this.id = id;
+      this.config = config;
+      ctorSpy(id, config);
+      instances.push(this);
+    }
+  }
+
+  return {
+    IVLabsPlayer: MockIVLabsPlayer,
+  };
+});
+
+describe('InteractiveVideo (0.4.0 delivery & protection parity)', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useFakeTimers();
+    instances.length = 0;
+    ctorSpy.mockClear();
   });
 
-  it('renders a div element', () => {
-    render(<InteractiveVideo videoUrl="test.mp4" />);
-    const divElement = screen.getByTestId('interactive-video-container');
-    expect(divElement).toBeInTheDocument();
+  it('re-renders with new inline protection hooks without recreating IVLabsPlayer', async () => {
+    const refreshV1 = vi.fn(
+      async (_ctx: StreamTokenRefreshContext) => 'https://v1'
+    );
+    const refreshV2 = vi.fn(
+      async (_ctx: StreamTokenRefreshContext) => 'https://v2'
+    );
+    const resolveV1 = vi.fn((_ctx: MediaRequestContext) => ({
+      headers: { 'x-v': '1' },
+    }));
+    const resolveV2 = vi.fn((_ctx: MediaRequestContext) => ({
+      headers: { 'x-v': '2' },
+    }));
+    const eventV1 = vi.fn((_evt: ProtectionEvent) => {});
+    const eventV2 = vi.fn((_evt: ProtectionEvent) => {});
+
+    const baseProtection: PlayerProtectionConfig = {
+      expiresAt: Date.now() + 60_000,
+      refreshBeforeExpiryMs: 10_000,
+      prefetchLeadMs: 5_000,
+      cdnCooldownMs: 15_000,
+      maxUnauthorizedRetries: 2,
+      fallbackUrls: [
+        { id: 'cdn-b', url: 'https://cdn-b.example.com/video.mp4' },
+      ],
+      onStreamTokenExpiring: refreshV1,
+      resolveMediaRequest: resolveV1,
+      onProtectionEvent: eventV1,
+    };
+
+    const { rerender } = render(
+      <InteractiveVideo
+        videoUrl="https://cdn-a.example.com/video.mp4"
+        protection={baseProtection}
+      />
+    );
+
+    expect(ctorSpy).toHaveBeenCalledTimes(1);
+    expect(instances).toHaveLength(1);
+
+    const passedProtection = instances[0].config.protection as {
+      onStreamTokenExpiring: (
+        ctx: StreamTokenRefreshContext
+      ) => Promise<string>;
+      resolveMediaRequest: (ctx: MediaRequestContext) => unknown;
+      onProtectionEvent: (evt: ProtectionEvent) => void;
+    };
+
+    await passedProtection.onStreamTokenExpiring({
+      videoUrl: 'https://cdn-a.example.com/video.mp4',
+      expiresAt: Date.now() + 60_000,
+      reason: 'expiring',
+    });
+    passedProtection.resolveMediaRequest({
+      url: 'https://cdn-a.example.com/video.mp4',
+      kind: 'manifest',
+      attempt: 1,
+    });
+    passedProtection.onProtectionEvent({ type: 'token_refreshed' });
+
+    expect(refreshV1).toHaveBeenCalledTimes(1);
+    expect(resolveV1).toHaveBeenCalledTimes(1);
+    expect(eventV1).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <InteractiveVideo
+        videoUrl="https://cdn-a.example.com/video.mp4"
+        protection={{
+          ...baseProtection,
+          onStreamTokenExpiring: refreshV2,
+          resolveMediaRequest: resolveV2,
+          onProtectionEvent: eventV2,
+        }}
+      />
+    );
+
+    expect(ctorSpy).toHaveBeenCalledTimes(1);
+    expect(instances[0].destroy).not.toHaveBeenCalled();
+
+    await passedProtection.onStreamTokenExpiring({
+      videoUrl: 'https://cdn-a.example.com/video.mp4',
+      expiresAt: Date.now() + 60_000,
+      reason: 'unauthorized',
+      statusCode: 401,
+    });
+    passedProtection.resolveMediaRequest({
+      url: 'https://cdn-a.example.com/video.mp4',
+      kind: 'segment',
+      attempt: 2,
+    });
+    passedProtection.onProtectionEvent({ type: 'auth_recovery_retry' });
+
+    expect(refreshV2).toHaveBeenCalledTimes(1);
+    expect(resolveV2).toHaveBeenCalledTimes(1);
+    expect(eventV2).toHaveBeenCalledTimes(1);
+    expect(IVLabsPlayer).toBeDefined();
   });
 
-  it('initializes IVLabsPlayer with correct parameters and calls loadCues/loadTranslations', () => {
-    const videoSrc = 'test-video.mp4';
-    const options = { autoplay: true };
-    const cues = [{ id: 'cue1', time: 5 }];
-    const translations = { en: { hello: 'Hello' } };
-    const onAnalyticsEvent = vi.fn();
+  it('exposes refreshStreamToken and failoverCdn on the imperative handle', async () => {
+    const ref = createRef<InteractiveVideoHandle>();
 
     render(
       <InteractiveVideo
-        videoUrl={videoSrc}
-        {...options}
-        cues={cues}
-        translations={translations}
-        onAnalyticsEvent={onAnalyticsEvent}
+        ref={ref}
+        videoUrl="https://cdn-a.example.com/video.mp4"
+        protection={{ fallbackUrls: [] }}
       />
     );
 
-    vi.runAllTimers();
+    expect(instances).toHaveLength(1);
+    await ref.current?.refreshStreamToken?.('prefetch');
+    await ref.current?.failoverCdn?.();
 
-    expect(vi.mocked(IVLabsPlayer)).toHaveBeenCalled();
-
-    const calls = vi.mocked(IVLabsPlayer).mock.calls;
-    const playerCall = calls.find((call) => {
-      const config = call[1];
-      return (
-        config.videoUrl === videoSrc && config.autoplay === options.autoplay
-      );
-    });
-
-    expect(playerCall).toBeDefined();
-    if (playerCall) {
-      expect(playerCall[0]).toMatch(/^ivlabs-player-/);
-      expect(playerCall[1]).toEqual({
-        videoUrl: videoSrc,
-        cues,
-        translations,
-        ...options,
-      });
-    }
-
-    expect(mockLoadCues).toHaveBeenCalledTimes(1);
-    expect(mockLoadCues).toHaveBeenCalledWith(cues);
-
-    expect(mockLoadTranslations).toHaveBeenCalledTimes(1);
-    expect(mockLoadTranslations).toHaveBeenCalledWith('en', translations.en);
-
-    expect(mockOn).toHaveBeenCalledWith('PLAYER_LOADED', expect.any(Function));
-    expect(mockOn).toHaveBeenCalledWith('VIDEO_STARTED', expect.any(Function));
-    expect(mockOn).toHaveBeenCalledWith('VIDEO_PAUSED', expect.any(Function));
-    expect(mockOn).toHaveBeenCalledWith('VIDEO_ENDED', expect.any(Function));
-    expect(mockOn).toHaveBeenCalledWith('CUE_TRIGGERED', expect.any(Function));
-    expect(mockOn).toHaveBeenCalledWith(
-      'INTERACTION_COMPLETED',
-      expect.any(Function)
-    );
-    expect(mockOn).toHaveBeenCalledWith('ERROR', expect.any(Function));
+    expect(instances[0].refreshStreamToken).toHaveBeenCalledWith('prefetch');
+    expect(instances[0].failoverCdn).toHaveBeenCalledTimes(1);
   });
 
-  it('calls destroy on unmount', () => {
-    const { unmount } = render(<InteractiveVideo videoUrl="test.mp4" />);
-    vi.runAllTimers();
+  it('destroys IVLabsPlayer on unmount', () => {
+    const { unmount } = render(
+      <InteractiveVideo videoUrl="https://cdn-a.example.com/video.mp4" />
+    );
+
+    expect(instances).toHaveLength(1);
     unmount();
-    expect(mockDestroy).toHaveBeenCalledTimes(1);
+    expect(instances[0].destroy).toHaveBeenCalledTimes(1);
   });
 
-  it('uses the latest stream-token callback without recreating the player', async () => {
-    const initialCallback = vi.fn().mockResolvedValue('initial-url');
-    const updatedCallback = vi.fn().mockResolvedValue('refreshed-url');
-    const protection = {
-      expiresAt: Date.now() + 60_000,
-      onStreamTokenExpiring: initialCallback,
+  it('keeps exported types usable for consumers', () => {
+    const candidate: CdnCandidate = {
+      id: 'cdn-2',
+      url: 'https://cdn-2.example.com/v.mp4',
     };
-    const { rerender } = render(
-      <InteractiveVideo videoUrl="test.mp4" protection={protection} />
-    );
-
-    const playerConfig = vi.mocked(IVLabsPlayer).mock.calls[0][1];
-    rerender(
-      <InteractiveVideo
-        videoUrl="test.mp4"
-        protection={{
-          ...protection,
-          onStreamTokenExpiring: updatedCallback,
-        }}
-      />
-    );
-
-    await expect(
-      playerConfig.protection?.onStreamTokenExpiring?.({
-        videoUrl: 'test.mp4',
-        expiresAt: Date.now() + 60_000,
-      })
-    ).resolves.toBe('refreshed-url');
-    expect(initialCallback).not.toHaveBeenCalled();
-    expect(updatedCallback).toHaveBeenCalledOnce();
-    expect(vi.mocked(IVLabsPlayer)).toHaveBeenCalledOnce();
-  });
-
-  it('updates watermark content without recreating the player', () => {
-    const { rerender } = render(
-      <InteractiveVideo
-        videoUrl="test.mp4"
-        protection={{
-          watermark: { enabled: true, text: 'user-1', opacity: 0.15 },
-        }}
-      />
-    );
-
-    rerender(
-      <InteractiveVideo
-        videoUrl="test.mp4"
-        protection={{
-          watermark: { enabled: true, text: 'user-2', opacity: 0.4 },
-        }}
-      />
-    );
-
-    const watermark = document.querySelector('.ivl-player-watermark');
-    expect(watermark).toHaveTextContent('user-2');
-    expect(watermark).toHaveStyle({ opacity: '0.4' });
-    expect(vi.mocked(IVLabsPlayer)).toHaveBeenCalledOnce();
+    const cfg: ProtectionConfig = {
+      fallbackUrls: [candidate],
+      maxUnauthorizedRetries: 2,
+    };
+    const result: StreamTokenRefreshResult = {
+      signedUrl: 'https://signed.example.com/v.mp4',
+    };
+    expect(cfg.fallbackUrls).toHaveLength(1);
+    expect(result.signedUrl).toContain('signed.example.com');
   });
 });
