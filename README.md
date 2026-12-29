@@ -28,7 +28,7 @@
 </p>
 
 Welcome to `@interactive-video-labs/react` — a lightweight React wrapper around the `@interactive-video-labs/core` engine for cue-driven interactive video experiences.
-This release tracks `@interactive-video-labs/core` `^0.3.4`.
+This release tracks `@interactive-video-labs/core` `^0.4.0`.
 
 This wrapper makes it easy to embed interactive video players in React apps using familiar props and event handlers, while keeping close to the core API.
 
@@ -44,13 +44,14 @@ This wrapper makes it easy to embed interactive video players in React apps usin
 - **Cue Point Management**: Load and manage cue points for dynamic video interactions.
 - **Analytics Events**: Receive detailed analytics events from the video player to track user engagement.
 - **Localization**: Support for player localization through translations.
-- **Core 0.3.4 Features**: Pass-through support for subtitles, interactions, debugger mode, decision adapters, live sync, and configurable media protection.
-- **Imperative Controls**: Optional React ref access to playback, state, cues, translations, decisions, and live sync.
-- **Direct Core API Access**: Provides a React-friendly interface while maintaining close alignment with the core IVLabsPlayer API.
+- **Core 0.4.0 Delivery & Protection Parity**: Pass-through support for signed-URL pre-refresh, multi-CDN `fallbackUrls`, bounded `401`/`403` recovery, and ref-synced protection/request hooks (`onStreamTokenExpiring`, `resolveMediaRequest`, `onProtectionEvent`) without recreating the player.
+- **Decision Adapters**: Support for `InMemoryDecisionAdapter`, `LocalStorageDecisionAdapter`, and `RemoteApiDecisionAdapter` via pass-through `PlayerConfig` options.
+- **Imperative Controls**: Optional React ref access to playback, state, cues, translations, decisions, live sync, and manual token refresh / CDN failover helpers.
+- **Direct Core API Access**: Provides a React-friendly interface while maintaining close alignment with the core `IVLabsPlayer` API.
 
 ## Installation
 
-You can install the package using npm or pnpm:
+You can install the package using `pnpm` or `npm`:
 
 ```bash
 pnpm add @interactive-video-labs/react @interactive-video-labs/core react react-dom
@@ -141,30 +142,56 @@ The `InteractiveVideo` component accepts the following props:
 - `onAnalyticsEvent` (function, optional): A callback function that is triggered when an analytics event occurs. It receives the `event` name and an optional `payload`.
   - Includes core events such as `PLAYER_LOADED`, `VIDEO_STARTED`, `VIDEO_PAUSED`, `CUE_LOADED`, `CUE_TRIGGERED`, `INTERACTION_SHOWN`, `INTERACTION_COMPLETED`, `VIDEO_ENDED`, `PLAYER_DESTROYED`, `ERROR`, and the normalized analytics hooks.
   - `payload`: An object containing event-specific data.
-- `cues` (CuePoint[], optional): An array of cue points to load into the player. Each `CuePoint` object should conform to the `@interactive-video-labs/core` `CuePoint` interface.
-- `translations` (Record<string, Translations>, optional): A locale-to-translations map for player localization.
+- `cues` (`CuePoint[]`, optional): An array of cue points to load into the player. Each `CuePoint` object should conform to the `@interactive-video-labs/core` `CuePoint` interface.
+- `translations` (`Record<string, Translations>`, optional): A locale-to-translations map for player localization.
 - `onLiveSyncEvent` (function, optional): Receives normalized live sync events such as room state, cue, decision, poll, and presence updates.
 - `onLiveSyncStatus` (function, optional): Receives live sync connection lifecycle updates.
-- `protection` (PlayerProtectionConfig, optional): Configures context-menu and save-shortcut guards, download and picture-in-picture restrictions, dynamic watermarks, and signed-stream token refresh. The `onStreamTokenExpiring` callback can change between renders without recreating the player.
-- `...restOptions` (PlayerConfig, optional): Any other valid `PlayerConfig` options from `@interactive-video-labs/core` (excluding `videoUrl`, `cues`, and `translations`). This allows for direct pass-through of core player configurations like `autoplay`, `loop`, `subtitlesUrl`, `locale`, `interactions`, `debugger`, `liveSync`, and decision adapters.
+- `protection` (`PlayerProtectionConfig`, optional): Configures context-menu and save-shortcut guards, download and picture-in-picture restrictions, dynamic watermarks, pre-refresh (`prefetchLeadMs`, `refreshBeforeExpiryMs`), multi-CDN `fallbackUrls` (`cdnCooldownMs`), bounded `401`/`403` recovery (`maxUnauthorizedRetries`), and signed-stream token refresh. Inline callback updates to `onStreamTokenExpiring`, `resolveMediaRequest`, and `onProtectionEvent` are kept in refs so changing their identities does not recreate `IVLabsPlayer`.
+- `...restOptions` (`PlayerConfig`, optional): Any other valid `PlayerConfig` options from `@interactive-video-labs/core` (excluding `videoUrl`, `cues`, `translations`, and `protection`). This allows for direct pass-through of core player configurations like `autoplay`, `loop`, `subtitlesUrl`, `locale`, `interactions`, `debugger`, `liveSync`, and decision adapters (such as `RemoteApiDecisionAdapter`).
 
-`PlayerProtectionConfig`, `PlayerProtectionWatermarkConfig`, and `StreamTokenRefreshResult` are exported as types from this package.
+Exported types from `@interactive-video-labs/react` include:
+- `InteractiveVideoProps`, `InteractiveVideoHandle`
+- `PlayerProtectionConfig`, `ProtectionConfig`, `PlayerProtectionWatermarkConfig`, `WatermarkConfig`
+- `CdnCandidate`, `StreamTokenRefreshContext`, `StreamTokenRefreshResult`, `RefreshReason`
+- `MediaRequestContext`, `MediaRequestKind`, `MediaRequestOverride`
+- `ProtectionEvent`, `ProtectionEventType`
 
-Example signed-stream refresh:
+Example signed-stream refresh, failover, and request hooks:
 
 ```tsx
 <InteractiveVideo
   videoUrl="https://cdn.example.com/streams/lesson-1/master.m3u8?token=initial"
   protection={{
     expiresAt: Date.now() + 60 * 60 * 1000,
-    onStreamTokenExpiring: async () => {
-      const response = await fetch('/api/ivl/stream-token');
-      const { signedUrl } = await response.json();
-      return signedUrl;
+    refreshBeforeExpiryMs: 30_000,
+    prefetchLeadMs: 15_000,
+    cdnCooldownMs: 30_000,
+    maxUnauthorizedRetries: 2,
+    fallbackUrls: [
+      { id: 'cdn-backup', url: 'https://cdn-backup.example.com/streams/lesson-1/master.m3u8' },
+    ],
+    onStreamTokenExpiring: async (context) => {
+      const response = await fetch('/api/ivl/stream-token/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(context),
+      });
+      return response.json();
+    },
+    resolveMediaRequest: (context) => {
+      if (context.kind === 'segment') {
+        return { credentials: 'include' };
+      }
+      return undefined;
+    },
+    onProtectionEvent: (event) => {
+      console.log('Protection Event:', event.type, event.detail);
     },
   }}
 />
 ```
+
+> Note: Client-side deterrents and watermarks are deterrents, not a substitute for server-side authorization or DRM.
 
 ## Imperative Ref
 
@@ -185,29 +212,29 @@ playerRef.current?.pause();
 const state = playerRef.current?.getState();
 ```
 
-Available methods include `play`, `pause`, `syncToLive`, `getState`, `setLocale`, `loadCues`, `loadTranslations`, `getDecisionHistory`, `clearDecisionHistory`, `sendLiveSyncMessage`, and `getPlayer`.
+Available methods include `play`, `pause`, `syncToLive`, `getState`, `setLocale`, `loadCues`, `loadTranslations`, `getDecisionHistory`, `clearDecisionHistory`, `sendLiveSyncMessage`, `getPlayer`, and optional delivery helpers `refreshStreamToken` and `failoverCdn`.
 
 ## Development
 
 To set up the development environment:
 
-1.  Clone the repository.
-2.  Install dependencies:
-    ```bash
-    pnpm install
-    ```
-3.  Build the project:
-    ```bash
-    pnpm build
-    ```
-4.  Run tests:
-    ```bash
-    pnpm test
-    ```
-5.  Run examples:
-    ```bash
-    pnpm serve-examples
-    ```
+1. Clone the repository.
+2. Install dependencies:
+   ```bash
+   pnpm install
+   ```
+3. Build the project:
+   ```bash
+   pnpm build
+   ```
+4. Run tests:
+   ```bash
+   pnpm test
+   ```
+5. Run examples:
+   ```bash
+   pnpm serve-examples
+   ```
 
 ## Contributing
 
